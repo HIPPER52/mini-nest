@@ -1,0 +1,19 @@
+{
+  "name": "mini-nest",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Mini Nest.js framework",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "nodemon src/index.js"
+  },
+  "author": "Dmitry Avtenev",
+  "license": "ISC",
+  "dependencies": {
+    "express": "^5.2.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  }
+}
