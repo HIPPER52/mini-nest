@@ -2,6 +2,8 @@
 
 A hand-written IoC container that does what NestJS does under the hood: reads
 constructor parameter types from metadata and assembles the dependency graph itself.
+It also serves HTTP: routing, argument binding and DTO validation are built on
+`node:http`, with no framework underneath.
 
 ## Run
 
@@ -14,6 +16,8 @@ docker compose run --rm api npm test
 ```
 
 ## Usage
+
+### Dependency injection
 
 ```ts
 import 'reflect-metadata';
@@ -47,6 +51,47 @@ container.resolve<UserService>(UserService);
 cache. `transient` is a new instance per `resolve`; a transient held by a singleton is
 built once, when that singleton is built, as in Nest. There is no auto-registration:
 every class in a graph needs its own `register`.
+
+### HTTP
+
+```ts
+import { Controller, Get, Post } from './src/decorators/controller';
+import { Body, Param, Query } from './src/decorators/params';
+import { CreateUserDto } from './src/dto/create-user.dto';
+import { Dispatcher } from './src/dispatcher';
+import { Router } from './src/router';
+
+@Controller('users')
+class UsersController {
+    constructor(readonly users: UserService) {}
+
+    @Get(':id')
+    findOne(@Param('id') id: string) { return this.users.findOne(id); }
+
+    @Get('')
+    findAll(@Query('limit') limit: number) { return this.users.findAll(limit); }
+
+    @Post('')
+    create(@Body() dto: CreateUserDto) { return this.users.create(dto); }
+}
+
+container.register(UsersController, { useClass: UsersController });
+
+const router = new Router();
+router.registerController(UsersController);
+
+const { port } = await new Dispatcher(router, container).listen(3000);
+```
+
+`@Controller` also marks the class injectable, so the dispatcher can build it through
+the container. `listen()` with no argument takes an ephemeral port, which is what the
+tests use.
+
+A `GET` answers 200, a `POST` 201, a handler returning nothing 204, an unknown route
+404, and a body that fails validation 400 with
+`{ statusCode, message, errors: [{ field, constraints }] }`. Matching is
+first-match-wins, so a static segment has to be declared above a parametric one that
+would also fit it.
 
 ## How it works
 
@@ -84,5 +129,35 @@ metadata of the first class references the second before it is initialised, and 
 module dies with `ReferenceError: Cannot access 'B' before initialization` — that is
 what `forwardRef()` exists for in Nest.
 
-Out of scope for part 1: `forwardRef`, modules and their visibility, `useFactory`,
-request scope, lazy providers.
+
+## How a parameter decorator knows where to substitute a value
+
+A parameter decorator receives `(target, propertyKey, parameterIndex)` and never sees
+the request. All `@Body()`, `@Param(name)` and `@Query(name)` do is leave a note:
+argument N of this method comes from that source, under that name. The note is stored
+on `(prototype, methodName)` — the four-argument form of `defineMetadata` — because a
+method's parameters belong to the method, unlike constructor parameters, which belong
+to the class.
+
+It is keyed by `parameterIndex` rather than appended. Parameter decorators are applied
+right-to-left (`param2 → param1 → param0`, then the method decorator, then the class
+decorator), so a list would come out reversed and silently swap the arguments.
+
+At request time the dispatcher reads two pieces of metadata for the matched handler:
+that map, and `design:paramtypes` for the same method. It allocates an array as long as
+the declared parameter list and fills each slot by its key, so a parameter with no
+decorator stays `undefined` instead of shifting its neighbours. The declared type in
+the same slot does double duty: it tells the validation pipe which class to build —
+`plainToInstance(CreateUserDto, body)` before `validate`, because class-validator reads
+its rules off the instance's constructor and would pass a plain object silently — and
+it tells the dispatcher how to cast a path or query value, which always arrives as a
+string, into `Number` or `Boolean`.
+
+So the decorators carry no behaviour at all. Routes, argument sources and DTO classes
+exist only as metadata, and the dispatcher is the single place that interprets them.
+That is also where Lecture 8 fits: guards, interceptors and filters are points inside
+this one function, not separate machinery.
+
+Out of scope: `forwardRef`, modules and their visibility, `useFactory`, request
+scope, lazy providers, wildcard and optional path segments, route ordering by
+specificity, middleware, guards, interceptors and exception filters.
