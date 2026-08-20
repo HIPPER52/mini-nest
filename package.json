@@ -1,19 +1,23 @@
 {
   "name": "mini-nest",
   "version": "1.0.0",
-  "type": "module",
   "description": "Mini Nest.js framework",
   "main": "src/index.js",
   "scripts": {
-    "start": "node src/index.js",
-    "dev": "nodemon src/index.js"
+    "build": "tsc",
+    "test": "tsc && node --test \"dist/**/*.test.js\""
   },
   "author": "Dmitry Avtenev",
   "license": "ISC",
   "dependencies": {
-    "express": "^5.2.1"
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.15.1",
+    "reflect-metadata": "^0.2.2"
   },
   "devDependencies": {
-    "nodemon": "^3.1.14"
+    "@types/node": "^22.0.0",
+    "ts-node": "^10.9.2",
+    "tsx": "^4.19.0",
+    "typescript": "^6.0.3"
   }
 }

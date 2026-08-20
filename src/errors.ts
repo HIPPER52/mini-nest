@@ -1,0 +1,34 @@
+export type ValidationDetail = {
+    field: string;
+    constraints: string[];
+};
+
+export class HttpError extends Error {
+    readonly status: number;
+    readonly details?: unknown;
+
+    constructor(status: number, message: string, details?: unknown) {
+        super(message);
+        this.name = new.target.name;
+        this.status = status;
+        this.details = details;
+    }
+}
+
+export class NotFoundError extends HttpError {
+    constructor(message = 'Not Found') {
+        super(404, message);
+    }
+}
+
+export class BadRequestError extends HttpError {
+    constructor(message: string, details?: unknown) {
+        super(400, message, details);
+    }
+}
+
+export class ValidationFailedError extends BadRequestError {
+    constructor(details: ValidationDetail[]) {
+        super('Validation failed', details);
+    }
+}
