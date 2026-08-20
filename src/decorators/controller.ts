@@ -46,7 +46,9 @@ export const Post = (path: string): MethodDecorator => {
 
 
 const addRouteMetadata = (target: any, methodName: string | symbol, httpMethod: HttpMethod, path: string) => {
-    const routes: RouteMetadata[] = Reflect.getOwnMetadata(ROUTES_KEY, target.constructor) ?? [];
+    const routes: RouteMetadata[] =
+        Reflect.getOwnMetadata(ROUTES_KEY, target.constructor) ?? [...(Reflect.getMetadata(ROUTES_KEY, target.constructor) ?? [])];
+        
     routes.push({
         methodName,
         httpMethod,

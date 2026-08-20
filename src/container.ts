@@ -36,7 +36,7 @@ export class Container {
             throw new Error(`Provider for ${tokenName(token)} has no useClass`);
         }
 
-        if (!Reflect.getMetadata(INJECTABLE_KEY, targetClass)) {
+        if (!Reflect.getOwnMetadata(INJECTABLE_KEY, targetClass)) {
             throw new Error(`${tokenName(targetClass)} is not injectable: add the @Injectable() decorator`);
         }
 

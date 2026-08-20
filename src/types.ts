@@ -14,7 +14,7 @@ export enum ParamSourceEnum {
     Query = "query"
 }
 
-export type Scope = ScopeEnum.Singleton | ScopeEnum.Transient;
+export type Scope = ScopeEnum.Singleton | ScopeEnum.Transient | 'singleton' | 'transient';
 
 export type Token = string | symbol | Function;
 
