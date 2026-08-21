@@ -32,12 +32,18 @@ const readBody = (req: IncomingMessage): Promise<unknown> =>
     });
 
 
-const coerce = (value: string | undefined, metatype: unknown): unknown => {
+const coerce = (value: string | undefined, metatype: unknown, source: string, name: string): unknown => {
     if (value === undefined) {
         return undefined;
     }
     if (metatype === Number) {
-        return Number(value);
+        const parsed = value.trim() === '' ? Number.NaN : Number(value);
+
+        if (!Number.isFinite(parsed)) {
+            throw new BadRequestError(`${source} "${name}" must be a number, received "${value}"`);
+        }
+
+        return parsed;
     }
     if (metatype === Boolean) {
         return value === 'true' || value === '1';
@@ -121,12 +127,12 @@ export class Dispatcher {
             case ParamSourceEnum.Param:
                 return metadata.name === undefined
                     ? matched.params
-                    : coerce(matched.params[metadata.name], metatype);
+                    : coerce(matched.params[metadata.name], metatype, 'path parameter', metadata.name);
 
             case ParamSourceEnum.Query:
                 return metadata.name === undefined
                     ? Object.fromEntries(source.query)
-                    : coerce(source.query.get(metadata.name) ?? undefined, metatype);
+                    : coerce(source.query.get(metadata.name) ?? undefined, metatype, 'query parameter', metadata.name);
         }
     }
 

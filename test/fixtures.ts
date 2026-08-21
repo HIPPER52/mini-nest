@@ -68,6 +68,19 @@ export class RootController {
 
 export class NotAController {}
 
+type Ctor = new (...args: any[]) => unknown;
+
+@Controller('base')
+export class BaseController {
+    @Get('item/:id')
+    item(@Param('id') id: string, @Query('q') q: string) {
+        return { id, q };
+    }
+}
+
+@Controller('child')
+export class InheritingController extends BaseController {}
+
 export const buildRouter = (): Router => {
     const router = new Router();
     router.registerControllers(UsersController, RootController);
@@ -92,9 +105,22 @@ export type Harness = {
 };
 
 
-export const boot = async (): Promise<Harness> => {
-    const container = buildContainer();
-    const { server, port } = await new Dispatcher(buildRouter(), container).listen();
+export const boot = (): Promise<Harness> => start(buildContainer(), buildRouter());
+
+export const bootWith = (...controllers: Ctor[]): Promise<Harness> => {
+    const container = new Container();
+    const router = new Router();
+
+    for (const controller of controllers) {
+        container.register(controller, { useClass: controller });
+        router.registerController(controller);
+    }
+
+    return start(container, router);
+};
+
+const start = async (container: Container, router: Router): Promise<Harness> => {
+    const { server, port } = await new Dispatcher(router, container).listen();
     const base = `http://127.0.0.1:${port}`;
 
     return {

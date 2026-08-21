@@ -13,8 +13,9 @@ const createParamDecorator = (paramType: ParamSource) => {
                 return;
             }
 
-            const existingParams: Map<number, ParamMetadata> = 
-                Reflect.getOwnMetadata(CUSTOM_PARAMS_TYPE_KEY, target, propertyKey) ?? new Map();
+            const existingParams: Map<number, ParamMetadata> =
+                Reflect.getOwnMetadata(CUSTOM_PARAMS_TYPE_KEY, target, propertyKey)
+                ?? new Map(Reflect.getMetadata(CUSTOM_PARAMS_TYPE_KEY, target, propertyKey) ?? []);
 
             existingParams.set(parameterIndex, { type: paramType, name: paramName });
             Reflect.defineMetadata(CUSTOM_PARAMS_TYPE_KEY, existingParams, target, propertyKey);
@@ -37,5 +38,5 @@ export const Query = (paramName?: string): ParameterDecorator => {
 
 
 export const getParamsMetadata = (target: Object, propertyKey: string | symbol): Map<number, ParamMetadata> => {
-    return Reflect.getOwnMetadata(CUSTOM_PARAMS_TYPE_KEY, target, propertyKey) ?? new Map();
+    return Reflect.getMetadata(CUSTOM_PARAMS_TYPE_KEY, target, propertyKey) ?? new Map();
 };

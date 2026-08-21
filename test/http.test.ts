@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { boot, UsersController, UsersService, validUser } from './fixtures';
+import { BaseController, boot, bootWith, InheritingController, UsersController, UsersService, validUser } from './fixtures';
 
 describe('Dispatcher — request flow', () => {
     it('answers a prefixed route built from @Controller and @Get', async (t) => {
@@ -123,5 +123,35 @@ describe('Dispatcher — request flow', () => {
 
         assert.ok(controller.service instanceof UsersService);
         assert.equal(controller.service, api.container.resolve(UsersService));
+    });
+    it('rejects a query value that cannot become the declared number', async (t) => {
+        const api = await boot();
+        t.after(api.close);
+
+        const response = await api.get('/users?limit=abc');
+        const body = await response.json();
+
+        assert.equal(response.status, 400);
+        assert.match(body.message, /query parameter "limit" must be a number/);
+    });
+
+    it('keeps rejecting values that only look numeric', async (t) => {
+        const api = await boot();
+        t.after(api.close);
+
+        assert.equal((await api.get('/users?limit=Infinity')).status, 400);
+        assert.equal((await api.get('/users?limit=')).status, 400);
+        assert.equal((await api.get('/users?limit=7')).status, 200);
+    });
+
+    it('binds arguments for a handler inherited from a base controller', async (t) => {
+        const api = await bootWith(BaseController, InheritingController);
+        t.after(api.close);
+
+        const parent = await (await api.get('/base/item/77?q=hello')).json();
+        const child = await (await api.get('/child/item/77?q=hello')).json();
+
+        assert.deepEqual(parent, { id: '77', q: 'hello' });
+        assert.deepEqual(child, { id: '77', q: 'hello' });
     });
 });
