@@ -2,8 +2,8 @@ import 'reflect-metadata';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ValidationFailedError } from '../src/errors';
-import { CreateUserDto } from '../src/dto/create-user.dto';
-import { ValidationPipe } from '../src/pipes/validation.pipe';
+import { CreateUserDto, CreateUserSchema } from '../src/dto/create-user.dto';
+import { ZodValidationPipe } from '../src/pipes/zod-validation.pipe';
 import { boot, validUser } from './fixtures';
 
 describe('Validation over HTTP', () => {
@@ -22,7 +22,7 @@ describe('Validation over HTTP', () => {
         assert.deepEqual(fields.sort(), ['email', 'password', 'username']);
 
         const emailError = body.errors.find((error: { field: string }) => error.field === 'email');
-        assert.ok(emailError.constraints.includes('isEmail'));
+        assert.match(emailError.constraints.join(' '), /email/i);
     });
 
     it('accepts a valid body and reaches the handler with a DTO instance', async (t) => {
@@ -44,12 +44,12 @@ describe('Validation over HTTP', () => {
         const body = await (await api.post('/users', { ...validUser, password: 'short' })).json();
         const passwordError = body.errors.find((error: { field: string }) => error.field === 'password');
 
-        assert.ok(passwordError.constraints.includes('isLength'));
+        assert.match(passwordError.constraints.join(' '), /character|small/i);
     });
 });
 
-describe('ValidationPipe', () => {
-    const pipe = new ValidationPipe();
+describe('ZodValidationPipe', () => {
+    const pipe = new ZodValidationPipe(CreateUserSchema);
 
     it('turns a plain object into an instance of the DTO', async () => {
         const result = await pipe.transform(validUser, { metatype: CreateUserDto });
@@ -74,9 +74,11 @@ describe('ValidationPipe', () => {
     });
 
     it('passes a value through untouched when there is no DTO class to validate', async () => {
-        assert.equal(await pipe.transform('raw', { metatype: String }), 'raw');
-        assert.equal(await pipe.transform(42, { metatype: Number }), 42);
-        assert.deepEqual(await pipe.transform({ any: 'thing' }, { metatype: Object }), { any: 'thing' });
-        assert.equal(await pipe.transform('untyped', { metatype: undefined }), 'untyped');
+        const passthroughPipe = new ZodValidationPipe();
+
+        assert.equal(await passthroughPipe.transform('raw', { metatype: String }), 'raw');
+        assert.equal(await passthroughPipe.transform(42, { metatype: Number }), 42);
+        assert.deepEqual(await passthroughPipe.transform({ any: 'thing' }, { metatype: Object }), { any: 'thing' });
+        assert.equal(await passthroughPipe.transform('untyped', { metatype: undefined }), 'untyped');
     });
 });

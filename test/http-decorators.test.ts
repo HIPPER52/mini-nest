@@ -51,7 +51,7 @@ describe('@Get / @Post', () => {
     it('accumulates one entry per decorated method, in declaration order', () => {
         const routes = getControllerRoutes(UsersController).map((route) => route.methodName);
 
-        assert.deepEqual(routes, ['boom', 'nothing', 'search', 'profile', 'findOne', 'findAll', 'create']);
+        assert.deepEqual(routes, ['boom', 'nothing', 'search', 'requestId', 'profile', 'findOne', 'findAll', 'create']);
     });
 
     it('records the HTTP verb and the normalised method path', () => {

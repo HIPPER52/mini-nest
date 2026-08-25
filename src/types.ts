@@ -37,3 +37,9 @@ export type Provider<T = any> = {
     useClass?: new (...args: any[]) => T;
     useValue?: T;
 };
+
+export type HttpResponse<T = any> = {
+    statusCode: number;
+    body: T;
+    headers?: Record<string, string>;
+}

@@ -4,13 +4,24 @@ import { Controller, Get, Post } from '../src/decorators/controller';
 import { Injectable } from '../src/decorators/injectable';
 import { Body, Param, Query } from '../src/decorators/params';
 import { Dispatcher } from '../src/dispatcher';
-import { CreateUserDto } from '../src/dto/create-user.dto';
+import { CreateUserDto, CreateUserSchema } from '../src/dto/create-user.dto';
+import { ZodValidationPipe } from '../src/pipes/zod-validation.pipe';
+import { RequestIdService } from '../src/services/request-id.service';
 import { Router } from '../src/router';
 
 @Injectable()
 export class UsersService {
+    constructor(private readonly requestIds: RequestIdService) {}
+
+    findOneCalls = 0;
+
     findOne(id: string) {
+        this.findOneCalls += 1;
         return { id, name: 'Ada' };
+    }
+
+    currentRequestId(): string | undefined {
+        return this.requestIds.currentRequestId();
     }
 }
 
@@ -21,7 +32,7 @@ export class UsersController {
 
     @Get('boom')
     boom(): never {
-        throw new Error('handler exploded');
+        throw new Error('boom');
     }
 
     @Get('void')
@@ -30,6 +41,11 @@ export class UsersController {
     @Get('search')
     search(@Query() query: Record<string, string>) {
         return { query };
+    }
+
+    @Get('request-id')
+    requestId() {
+        return { requestId: this.service.currentRequestId() };
     }
 
     @Get(':id/profile')
@@ -92,6 +108,7 @@ export const buildContainer = (): Container => {
     container.register(UsersController, { useClass: UsersController });
     container.register(RootController, { useClass: RootController });
     container.register(UsersService, { useClass: UsersService });
+    container.register(RequestIdService, { useClass: RequestIdService });
     return container;
 };
 
@@ -120,22 +137,25 @@ export const bootWith = (...controllers: Ctor[]): Promise<Harness> => {
 };
 
 const start = async (container: Container, router: Router): Promise<Harness> => {
-    const { server, port } = await new Dispatcher(router, container).listen();
+    const { server, port } = await new Dispatcher(router, container, {
+        pipe: new ZodValidationPipe(CreateUserSchema),
+    }).listen();
     const base = `http://127.0.0.1:${port}`;
+    const authHeaders = { Authorization: 'Bearer valid-token' };
 
     return {
         port,
         container,
         close: () => server.close(),
-        get: (path) => fetch(`${base}${path}`),
+        get: (path) => fetch(`${base}${path}`, { headers: authHeaders }),
         post: (path, body) => fetch(`${base}${path}`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...authHeaders },
             body: JSON.stringify(body),
         }),
         postRaw: (path, body) => fetch(`${base}${path}`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...authHeaders },
             body,
         }),
     };

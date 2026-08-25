@@ -1,20 +1,16 @@
-import { IsEmail, IsNotEmpty, IsString, Length, Matches } from "class-validator";
+import { z } from 'zod';
 
 export class CreateUserDto {
-    @IsEmail()
-    @IsNotEmpty()
     email!: string;
-
-    @IsString()
-    @IsNotEmpty()
-    @Length(3, 20)
     username!: string;
-
-    @IsString()
-    @IsNotEmpty()
-    @Length(8, 64)
-    @Matches(/^(?=.*[A-Za-z])(?=.*\d).*$/, {
-        message: "password must contain at least one letter and one number",
-    })
     password!: string;
 }
+
+export const CreateUserSchema = z.object({
+    email: z.email(),
+    username: z.string().min(3).max(20),
+    password: z.string()
+        .min(8)
+        .max(64)
+        .regex(/^(?=.*[A-Za-z])(?=.*\d).*$/, 'password must contain at least one letter and one number'),
+}).transform((value) => Object.assign(new CreateUserDto(), value));

@@ -2,8 +2,8 @@
 
 A hand-written IoC container that does what NestJS does under the hood: reads
 constructor parameter types from metadata and assembles the dependency graph itself.
-It also serves HTTP: routing, argument binding and DTO validation are built on
-`node:http`, with no framework underneath.
+It also serves HTTP: routing, the complete request lifecycle, argument binding and
+Zod validation are built on `node:http`, with no framework underneath.
 
 ## Run
 
@@ -57,8 +57,9 @@ every class in a graph needs its own `register`.
 ```ts
 import { Controller, Get, Post } from './src/decorators/controller';
 import { Body, Param, Query } from './src/decorators/params';
-import { CreateUserDto } from './src/dto/create-user.dto';
+import { CreateUserDto, CreateUserSchema } from './src/dto/create-user.dto';
 import { Dispatcher } from './src/dispatcher';
+import { ZodValidationPipe } from './src/pipes/zod-validation.pipe';
 import { Router } from './src/router';
 
 @Controller('users')
@@ -80,15 +81,18 @@ container.register(UsersController, { useClass: UsersController });
 const router = new Router();
 router.registerController(UsersController);
 
-const { port } = await new Dispatcher(router, container).listen(3000);
+const dispatcher = new Dispatcher(router, container, {
+    pipe: new ZodValidationPipe(CreateUserSchema),
+});
+const { port } = await dispatcher.listen(3000);
 ```
 
 `@Controller` also marks the class injectable, so the dispatcher can build it through
 the container. `listen()` with no argument takes an ephemeral port, which is what the
-tests use.
+tests use. The default `AuthGuard` expects `Authorization: Bearer valid-token`.
 
 A `GET` answers 200, a `POST` 201, a handler returning nothing 204, an unknown route
-404, and a body that fails validation 400 with
+404, a missing/invalid Authorization header 403, and a body that fails validation 400 with
 `{ statusCode, message, errors: [{ field, constraints }] }`. Matching is
 first-match-wins, so a static segment has to be declared above a parametric one that
 would also fit it.
@@ -147,11 +151,11 @@ At request time the dispatcher reads two pieces of metadata for the matched hand
 that map, and `design:paramtypes` for the same method. It allocates an array as long as
 the declared parameter list and fills each slot by its key, so a parameter with no
 decorator stays `undefined` instead of shifting its neighbours. The declared type in
-the same slot does double duty: it tells the validation pipe which class to build —
-`plainToInstance(CreateUserDto, body)` before `validate`, because class-validator reads
-its rules off the instance's constructor and would pass a plain object silently — and
-it tells the dispatcher how to cast a path or query value, which always arrives as a
-string, into `Number` or `Boolean`.
+the same slot tells the dispatcher how to cast a path or query value, which always
+arrives as a string, into `Number` or `Boolean`. Body validation is deliberately
+explicit: a `ZodValidationPipe` receives the runtime Zod schema in its constructor.
+TypeScript's `design:paramtypes` cannot contain a Zod schema, so trying to infer it from
+the handler parameter would silently skip validation.
 
 So the decorators carry no behaviour at all. Routes, argument sources and DTO classes
 exist only as metadata, and the dispatcher is the single place that interprets them.
@@ -160,4 +164,32 @@ this one function, not separate machinery.
 
 Out of scope: `forwardRef`, modules and their visibility, `useFactory`, request
 scope, lazy providers, wildcard and optional path segments, route ordering by
-specificity, middleware, guards, interceptors and exception filters.
+specificity.
+
+## HTTP request lifecycle
+
+```text
+Request
+  |
+  v
+Middleware -> Guard -> Interceptor (before) -> Pipe -> Handler
+                                                       |
+Response  <- Interceptor (after) <---------------------+
+
+Exception Filter surrounds the complete chain and maps every thrown value to HTTP.
+```
+
+Middleware runs first. The guard can stop the request with 403 before validation or
+the handler. An interceptor wraps the handler side of the chain, so it sees both entry
+and exit and logs `METHOD /path — 12.3 ms`. The Zod pipe validates and transforms the
+body immediately before argument delivery. The exception filter maps `NotFoundError`
+to 404, validation failures to 400 with field details, and unexpected errors to a
+generic 500 without exposing messages or stack traces.
+
+Every request takes `X-Request-Id` from the client or receives a generated UUID. The
+dispatcher places it in `AsyncLocalStorage`, and the same id is returned in the response
+header. A global variable is unsafe here: while one request is suspended at `await`,
+Node may start another request and overwrite that global before the first request logs
+or calls a repository. `AsyncLocalStorage.run()` associates the value with the current
+asynchronous call chain, so services can call `getRequestId()` without threading an id
+parameter through every method, and concurrent requests retain separate values.

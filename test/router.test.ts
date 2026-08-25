@@ -12,6 +12,7 @@ describe('Router — collecting routes from metadata', () => {
             'GET /users/boom',
             'GET /users/void',
             'GET /users/search',
+            'GET /users/request-id',
             'GET /users/:id/profile',
             'GET /users/:id',
             'GET /users',

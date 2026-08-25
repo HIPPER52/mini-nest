@@ -13,6 +13,10 @@ export class HttpError extends Error {
         this.status = status;
         this.details = details;
     }
+
+    get statusCode(): number {
+        return this.status;
+    }
 }
 
 export class NotFoundError extends HttpError {
@@ -27,8 +31,16 @@ export class BadRequestError extends HttpError {
     }
 }
 
-export class ValidationFailedError extends BadRequestError {
+export class ForbiddenError extends HttpError {
+    constructor(message = 'Forbidden') {
+        super(403, message);
+    }
+}
+
+export class ValidationError extends BadRequestError {
     constructor(details: ValidationDetail[]) {
         super('Validation failed', details);
     }
 }
+
+export class ValidationFailedError extends ValidationError {}

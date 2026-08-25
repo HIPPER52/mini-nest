@@ -112,7 +112,32 @@ describe('Dispatcher — request flow', () => {
 
         assert.equal(response.status, 500);
         assert.equal(body.message, 'Internal Server Error');
-        assert.doesNotMatch(JSON.stringify(body), /exploded/);
+        assert.doesNotMatch(JSON.stringify(body), /boom|\.ts:|\bat\s/);
+    });
+
+    it('returns 403 before resolving or invoking the handler when Authorization is missing', async (t) => {
+        const api = await boot();
+        t.after(api.close);
+        const service = api.container.resolve<UsersService>(UsersService);
+
+        const response = await fetch(`http://127.0.0.1:${api.port}/users/42`);
+
+        assert.equal(response.status, 403);
+        assert.equal(service.findOneCalls, 0);
+    });
+
+    it('logs METHOD, route path and elapsed milliseconds from the interceptor', async (t) => {
+        const api = await boot();
+        const originalLog = console.log;
+        const lines: string[] = [];
+        console.log = (...values: unknown[]) => lines.push(values.join(' '));
+        t.after(() => {
+            console.log = originalLog;
+            api.close();
+        });
+
+        assert.equal((await api.get('/users/42')).status, 200);
+        assert.ok(lines.some((line) => /GET \/users\/42 — [0-9]+(?:\.[0-9]+)? ms/.test(line)));
     });
 
     it('builds the controller through the container, sharing the service singleton', async (t) => {
